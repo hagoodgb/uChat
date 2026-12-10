@@ -1,7 +1,7 @@
 import * as openaiCompatible from "./openaiCompatible.js";
 import * as anthropicNative from "./anthropic.js";
 import { resolvePreset } from "./presets.js";
-import { ALL_SETTINGS, schemaForProtocol } from "./schemas.js";
+import { ALL_SETTINGS, schemaForPreset, buildRequestSettings as buildSettingsForPreset } from "./schemas.js";
 
 const ADAPTERS = {
   "openai-compatible": openaiCompatible,
@@ -19,6 +19,7 @@ export function buildProfile(row, apiKey, protocolOverride) {
     authHeader: preset.authHeader,
     authPrefix: preset.authPrefix,
     extraHeaders: row.extra_headers_json ? JSON.parse(row.extra_headers_json) : undefined,
+    preset,
   };
 }
 
@@ -28,18 +29,11 @@ export function getAdapter(protocol) {
   return adapter;
 }
 
-// Strips settings down to whatever keys the current protocol actually
-// supports, so a settings profile built for one provider "gracefully
-// ignores" fields the connected provider/protocol doesn't have.
-export function buildRequestSettings(protocol, rawSettings = {}) {
-  const supported = new Set(schemaForProtocol(protocol).map((s) => s.key));
-  const out = {};
-  for (const [key, value] of Object.entries(rawSettings)) {
-    if (supported.has(key) && value !== null && value !== undefined) {
-      out[key] = value;
-    }
-  }
-  return out;
+// Reduces the raw Settings-menu values to what this connection's provider
+// actually accepts (supported params only, clamped to its ranges, neutral
+// defaults omitted) — so one saved set of values works on any provider.
+export function buildRequestSettings(profile, rawSettings = {}) {
+  return buildSettingsForPreset(profile.preset, rawSettings);
 }
 
-export { schemaForProtocol, ALL_SETTINGS };
+export { schemaForPreset, ALL_SETTINGS };

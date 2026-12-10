@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Secrets — .env holds the ENCRYPTION_KEY that protects saved API keys
+.env
+.env.*
+!.env.example
+
+# Frontend build output
+frontend/dist/
+
+# Runtime data: SQLite database, avatars (created by the first run)
+backend/data/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db

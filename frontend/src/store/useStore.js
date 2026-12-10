@@ -122,9 +122,14 @@ export const useStore = create((set, get) => ({
   // profile manually.
   settingsValues: { systemPrompt: "", postHistoryInstructions: "", ...loadPersistedSettings() },
   settingsProfiles: [],
+  // Switching connections only changes which sliders are shown/sent — it
+  // never discards a value. Values for parameters the new provider doesn't
+  // support (or sits above its range) are kept as-is, so switching back
+  // restores them; the backend filters and clamps at send time.
   setSettingsSchema: (schema) =>
     set((state) => {
       const values = {
+        ...state.settingsValues,
         systemPrompt: state.settingsValues.systemPrompt ?? "",
         postHistoryInstructions: state.settingsValues.postHistoryInstructions ?? "",
       };
@@ -142,16 +147,9 @@ export const useStore = create((set, get) => ({
     }),
   applySettingsProfile: (profile) =>
     set((state) => {
-      const supportedKeys = new Set(state.settingsSchema.map((s) => s.key));
-      const merged = { ...state.settingsValues };
-      for (const [k, v] of Object.entries(profile.settings)) {
-        // Sliders only apply if the current provider supports them; the
-        // global prompt fields and context limit always apply regardless
-        // of provider, since none of them are provider request params.
-        if (supportedKeys.has(k) || k === "systemPrompt" || k === "postHistoryInstructions" || k === "contextLimit") {
-          merged[k] = v;
-        }
-      }
+      // Every saved value applies, even for parameters the current provider
+      // doesn't use — they stay stored and take effect on a provider that does.
+      const merged = { ...state.settingsValues, ...profile.settings };
       persistSettings(merged);
       let contextLimitsByModel = state.contextLimitsByModel;
       if (state.activeModel && typeof merged.contextLimit === "number") {

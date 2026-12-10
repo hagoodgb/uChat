@@ -192,7 +192,7 @@ router.post("/completion", async (req, res) => {
     const apiKey = row.api_key_encrypted ? decryptSecret(row.api_key_encrypted) : null;
     const profile = buildProfile(row, apiKey);
     const adapter = getAdapter(profile.protocol);
-    const runtimeSettings = buildRequestSettings(profile.protocol, rest);
+    const runtimeSettings = buildRequestSettings(profile, rest);
 
     await adapter.streamChat({
       profile,
@@ -325,7 +325,7 @@ router.post("/character-completion", async (req, res) => {
     const apiKey = connRow.api_key_encrypted ? decryptSecret(connRow.api_key_encrypted) : null;
     const profile = buildProfile(connRow, apiKey);
     const adapter = getAdapter(profile.protocol);
-    const runtimeSettings = buildRequestSettings(profile.protocol, rest);
+    const runtimeSettings = buildRequestSettings(profile, rest);
 
     await adapter.streamChat({
       profile,

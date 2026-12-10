@@ -5,6 +5,7 @@ import path from "path";
 import { nanoid } from "nanoid";
 import { db } from "../db/db.js";
 import { generatePlaceholderAvatar } from "../utils/placeholderAvatar.js";
+import { isPng } from "../utils/pngCard.js";
 
 export const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
@@ -70,6 +71,7 @@ router.post("/:id/avatar", upload.single("avatar"), (req, res) => {
   const row = db.prepare("SELECT * FROM personas WHERE id = ?").get(req.params.id);
   if (!row) return res.status(404).json({ error: "not found" });
   if (!req.file) return res.status(400).json({ error: "no file uploaded" });
+  if (!isPng(req.file.buffer)) return res.status(400).json({ error: "Avatar must be a PNG image." });
   const filename = `persona-${req.params.id}.png`;
   fs.writeFileSync(path.join(AVATAR_DIR, filename), req.file.buffer);
   db.prepare("UPDATE personas SET avatar_path = ?, updated_at = datetime('now') WHERE id = ?").run(

@@ -107,7 +107,7 @@ export default function SettingsOverlay() {
               min={s.min}
               max={s.max}
               step={s.step}
-              value={settingsValues[s.key] ?? s.default}
+              value={Math.min(s.max, Math.max(s.min, settingsValues[s.key] ?? s.default))}
               onChange={(v) => setSettingValue(s.key, v)}
             />
           ))}

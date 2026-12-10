@@ -13,6 +13,26 @@ async function req(path, options = {}) {
   return data;
 }
 
+// Avatars are stored server-side as PNG (character export embeds the card
+// into the PNG itself), but the pickers also accept JPEG. Re-encode anything
+// that isn't already a PNG in the browser before uploading — no server-side
+// image library needed. Very large images are scaled down to keep the PNG
+// a reasonable size.
+const MAX_AVATAR_DIMENSION = 2048;
+async function toPngBlob(file) {
+  if (file.type === "image/png") return file;
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_AVATAR_DIMENSION / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Couldn't convert that image to PNG.");
+  return blob;
+}
+
 export const api = {
   // Connections
   listConnections: () => req("/connections"),
@@ -68,7 +88,7 @@ export const api = {
   },
   async uploadAvatar(characterId, file) {
     const form = new FormData();
-    form.append("avatar", file);
+    form.append("avatar", await toPngBlob(file), "avatar.png");
     const res = await fetch(`${BASE}/characters/${characterId}/avatar`, { method: "POST", body: form });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error || "Upload failed");
@@ -103,7 +123,7 @@ export const api = {
   deletePersona: (id) => req(`/personas/${id}`, { method: "DELETE" }),
   async uploadPersonaAvatar(personaId, file) {
     const form = new FormData();
-    form.append("avatar", file);
+    form.append("avatar", await toPngBlob(file), "avatar.png");
     const res = await fetch(`${BASE}/personas/${personaId}/avatar`, { method: "POST", body: form });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error || "Upload failed");

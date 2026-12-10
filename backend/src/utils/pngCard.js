@@ -89,3 +89,12 @@ export function extractCardFromPng(pngBuffer) {
   }
   return null;
 }
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+// True if the buffer starts with the PNG file signature. Avatars are stored
+// as .png and character export embeds the card into the PNG's chunks, so
+// anything else (JPEG, WebP...) can't be used as-is.
+export function isPng(buffer) {
+  return Buffer.isBuffer(buffer) && buffer.length >= 8 && buffer.subarray(0, 8).equals(PNG_SIGNATURE);
+}

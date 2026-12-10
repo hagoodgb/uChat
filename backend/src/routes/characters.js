@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import { nanoid } from "nanoid";
 import { db } from "../db/db.js";
-import { toCardV2, fromCard, embedCardInPng, extractCardFromPng } from "../utils/pngCard.js";
+import { toCardV2, fromCard, embedCardInPng, extractCardFromPng, isPng } from "../utils/pngCard.js";
 import { generatePlaceholderAvatar } from "../utils/placeholderAvatar.js";
 import { normalizeBook, toPublic as lorebookToPublic } from "./lorebooks.js";
 
@@ -120,6 +120,7 @@ router.post("/:id/avatar", upload.single("avatar"), (req, res) => {
   const row = db.prepare("SELECT * FROM characters WHERE id = ?").get(req.params.id);
   if (!row) return res.status(404).json({ error: "not found" });
   if (!req.file) return res.status(400).json({ error: "no file uploaded" });
+  if (!isPng(req.file.buffer)) return res.status(400).json({ error: "Avatar must be a PNG image." });
   const filename = `${req.params.id}.png`;
   fs.writeFileSync(path.join(AVATAR_DIR, filename), req.file.buffer);
   db.prepare("UPDATE characters SET avatar_path = ?, updated_at = datetime('now') WHERE id = ?").run(
@@ -201,10 +202,11 @@ router.get("/:id/export-png", (req, res) => {
   const basePngPath = row.avatar_path
     ? path.join(AVATAR_DIR, row.avatar_path)
     : null;
-  const basePng =
-    basePngPath && fs.existsSync(basePngPath)
-      ? fs.readFileSync(basePngPath)
-      : generatePlaceholderAvatar(row.name);
+  // Avatars saved before uploads were validated may not actually be PNGs
+  // (e.g. a JPEG saved as .png) — fall back to the placeholder rather than
+  // failing the whole export.
+  const storedPng = basePngPath && fs.existsSync(basePngPath) ? fs.readFileSync(basePngPath) : null;
+  const basePng = isPng(storedPng) ? storedPng : generatePlaceholderAvatar(row.name);
 
   const outPng = embedCardInPng(basePng, card);
   res.setHeader("Content-Type", "image/png");
