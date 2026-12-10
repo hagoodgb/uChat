@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { nanoid } from "nanoid";
-import fetch from "node-fetch";
+import { fetchRemote, looksLikeHtml, RemoteImportError, HTML_PAGE_MESSAGE } from "../utils/fetchRemote.js";
 import { db } from "../db/db.js";
 
 export const router = Router();
@@ -69,6 +69,7 @@ router.put("/:id", (req, res) => {
 router.delete("/:id", (req, res) => {
   db.prepare("DELETE FROM lorebooks WHERE id = ?").run(req.params.id);
   db.prepare("DELETE FROM character_lorebooks WHERE lorebook_id = ?").run(req.params.id);
+  db.prepare("DELETE FROM chat_lorebooks WHERE lorebook_id = ?").run(req.params.id);
   res.status(204).end();
 });
 
@@ -88,11 +89,19 @@ router.post("/import-json", (req, res) => {
 // Import a lorebook/world-info JSON file directly from a URL.
 router.post("/import-url", async (req, res) => {
   const { url, name } = req.body;
-  if (!url) return res.status(400).json({ error: "url is required" });
+  if (!url) return res.status(400).json({ error: "Paste a link to import from." });
   try {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Fetch failed: HTTP ${response.status}`);
-    const raw = await response.json();
+    const { buffer, contentType } = await fetchRemote(url);
+    if (looksLikeHtml(buffer, contentType)) throw new RemoteImportError(HTML_PAGE_MESSAGE);
+    let raw;
+    try {
+      raw = JSON.parse(buffer.toString("utf8"));
+    } catch {
+      throw new RemoteImportError("That link isn't a JSON lorebook file, so it couldn't be imported.");
+    }
+    if (!raw || typeof raw !== "object" || !(raw.entries || raw.character_book?.entries)) {
+      throw new RemoteImportError("That file doesn't look like a lorebook (no entries found).");
+    }
     const book = normalizeBook(raw);
     const id = nanoid();
     const bookName = name || raw.name || "Imported lorebook";
@@ -103,7 +112,8 @@ router.post("/import-url", async (req, res) => {
     );
     res.status(201).json(toPublic(db.prepare("SELECT * FROM lorebooks WHERE id = ?").get(id)));
   } catch (err) {
-    res.status(500).json({ error: `Failed to import from URL: ${err.message}` });
+    if (err instanceof RemoteImportError) return res.status(400).json({ error: err.message });
+    res.status(500).json({ error: `Something went wrong importing that link: ${err.message}` });
   }
 });
 

@@ -60,18 +60,22 @@ router.put("/:id", (req, res) => {
   db.prepare(
     `UPDATE connection_profiles SET
        name = COALESCE(?, name),
-       base_url = COALESCE(?, base_url),
+       base_url = CASE WHEN ? THEN ? ELSE base_url END,
        api_key_encrypted = CASE WHEN ? IS NOT NULL THEN ? ELSE api_key_encrypted END,
-       extra_headers_json = COALESCE(?, extra_headers_json),
+       extra_headers_json = CASE WHEN ? THEN ? ELSE extra_headers_json END,
        last_connected_model = COALESCE(?, last_connected_model),
        updated_at = datetime('now')
      WHERE id = ?`
   ).run(
     name ?? null,
-    baseUrl ?? null,
+    // Sending baseUrl / extraHeaders at all counts — null/empty clears it
+    // (an empty base URL falls back to the provider's default).
+    "baseUrl" in req.body ? 1 : 0,
+    baseUrl || null,
     apiKey ?? null,
     apiKey ? encryptSecret(apiKey) : null,
-    extraHeaders ? JSON.stringify(extraHeaders) : null,
+    "extraHeaders" in req.body ? 1 : 0,
+    extraHeaders && Object.keys(extraHeaders).length ? JSON.stringify(extraHeaders) : null,
     lastConnectedModel ?? null,
     req.params.id
   );

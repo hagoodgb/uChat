@@ -49,7 +49,7 @@ function loadChatLorebooks(chatId) {
 // reshaping can label "other speaker" turns, and continue/reroll can locate
 // a specific message within it.
 function loadHistoryWithSpeakers(chatId) {
-  const rows = db.prepare("SELECT * FROM messages WHERE chat_id = ? ORDER BY created_at ASC").all(chatId);
+  const rows = db.prepare("SELECT * FROM messages WHERE chat_id = ? ORDER BY created_at ASC, rowid ASC").all(chatId);
   const nameCache = new Map();
   const nameFor = (characterId) => {
     if (!characterId) return null;
@@ -207,11 +207,12 @@ router.post("/completion", async (req, res) => {
       },
     });
 
+    if (!full.trim()) throw new Error("The model returned an empty reply.");
     const saved = saveAssistantMessage({ chatId, characterId, continueMessageId, rerollMessageId, messageId, full });
     res.write(`data: ${JSON.stringify({ type: "done", ...saved })}\n\n`);
     res.end();
   } catch (err) {
-    if (full) {
+    if (full.trim()) {
       // Stopped early (or the provider dropped) but we still got something —
       // save it and report a normal completion rather than an error.
       const saved = saveAssistantMessage({ chatId, characterId, continueMessageId, rerollMessageId, messageId, full });
@@ -285,12 +286,12 @@ router.post("/character-completion", async (req, res) => {
           .filter(Boolean)
       : [];
 
-    const recentText = history.slice(-6).map((m) => m.content).join("\n") + "\n" + (scenarioOverride || "");
+    const historyTexts = history.map((m) => m.content);
     // Character-attached lorebooks plus anything attached directly to the
     // chat itself — both contribute, regardless of which character is
     // replying, so a chat-level lorebook applies uniformly across a group.
     const books = [...loadAttachedLorebooks(characterId), ...loadChatLorebooks(chatId)];
-    const lorebookEntries = books.flatMap((b) => scanLorebook(b, recentText));
+    const lorebookEntries = books.flatMap((b) => scanLorebook(b, historyTexts, scenarioOverride || ""));
 
     const { globalSystemPrompt, globalPostHistoryInstructions, contextLimit, rest } = extractGlobalPrompt(settings);
     const { systemPrompt, postHistoryMessage } = buildCharacterPrompt({
@@ -343,13 +344,14 @@ router.post("/character-completion", async (req, res) => {
 
     // Safety net in case the model itself ever emits a literal {{char}}/
     // {{user}} token — resolve it the same way card fields are resolved.
+    if (!full.trim()) throw new Error("The model returned an empty reply.");
     full = replaceMacros(full, { charName: character.name, personaName: persona?.name });
 
     const saved = saveAssistantMessage({ chatId, characterId, continueMessageId, rerollMessageId, messageId, full });
     res.write(`data: ${JSON.stringify({ type: "done", ...saved, characterId })}\n\n`);
     res.end();
   } catch (err) {
-    if (full) {
+    if (full.trim()) {
       full = replaceMacros(full, { charName: character.name, personaName: loadPersona(personaId)?.name });
       const saved = saveAssistantMessage({ chatId, characterId, continueMessageId, rerollMessageId, messageId, full });
       res.write(`data: ${JSON.stringify({ type: "done", ...saved, characterId, stopped: true })}\n\n`);

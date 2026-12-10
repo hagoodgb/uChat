@@ -42,8 +42,13 @@ export function replaceMacros(text, { charName, personaName } = {}) {
   return text.replaceAll("{{char}}", charName || "").replaceAll("{{user}}", personaName || "User");
 }
 
-export function scanLorebook(book, recentText) {
+// `messages`: chat message texts, oldest first. Each book only scans its own
+// `scan_depth` most recent messages (default 4), plus `extraText` (e.g. the
+// scenario) which is always included.
+export function scanLorebook(book, messages, extraText = "") {
   if (!book || !Array.isArray(book.entries)) return [];
+  const depth = Number.isInteger(book.scan_depth) && book.scan_depth > 0 ? book.scan_depth : 4;
+  const recentText = messages.slice(-depth).join("\n") + "\n" + extraText;
   const haystack = recentText.toLowerCase();
   const budget = book.token_budget || 500;
 

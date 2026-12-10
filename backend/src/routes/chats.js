@@ -30,8 +30,8 @@ router.get("/", (req, res) => {
   const rows = db
     .prepare(
       `SELECT c.*,
-         (SELECT content FROM messages m WHERE m.chat_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_content,
-         (SELECT role FROM messages m WHERE m.chat_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_role
+         (SELECT content FROM messages m WHERE m.chat_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message_content,
+         (SELECT role FROM messages m WHERE m.chat_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message_role
        FROM chats c
        ORDER BY c.updated_at DESC`
     )
@@ -82,8 +82,8 @@ router.put("/:id", (req, res) => {
     `UPDATE chats SET
        title = COALESCE(?, title),
        model_map_json = COALESCE(?, model_map_json),
-       settings_profile_id = COALESCE(?, settings_profile_id),
-       scenario_json = COALESCE(?, scenario_json),
+       settings_profile_id = CASE WHEN ? THEN ? ELSE settings_profile_id END,
+       scenario_json = CASE WHEN ? THEN ? ELSE scenario_json END,
        response_mode = COALESCE(?, response_mode),
        character_ids_json = COALESCE(?, character_ids_json),
        kind = COALESCE(?, kind),
@@ -92,7 +92,10 @@ router.put("/:id", (req, res) => {
   ).run(
     title ?? null,
     modelMap ? JSON.stringify(modelMap) : null,
-    settingsProfileId ?? null,
+    // For these two, sending the key at all counts — null/empty clears it.
+    "settingsProfileId" in req.body ? 1 : 0,
+    settingsProfileId || null,
+    "scenario" in req.body ? 1 : 0,
     scenario ? JSON.stringify(scenario) : null,
     responseMode ?? null,
     characterIds ? JSON.stringify(characterIds) : null,
@@ -104,6 +107,7 @@ router.put("/:id", (req, res) => {
 
 router.delete("/:id", (req, res) => {
   db.prepare("DELETE FROM chats WHERE id = ?").run(req.params.id);
+  db.prepare("DELETE FROM chat_lorebooks WHERE chat_id = ?").run(req.params.id);
   res.status(204).end();
 });
 
@@ -124,7 +128,7 @@ function toMessagePublic(m) {
 
 router.get("/:id/messages", (req, res) => {
   const rows = db
-    .prepare("SELECT * FROM messages WHERE chat_id = ? ORDER BY created_at ASC")
+    .prepare("SELECT * FROM messages WHERE chat_id = ? ORDER BY created_at ASC, rowid ASC")
     .all(req.params.id);
   res.json(rows.map(toMessagePublic));
 });

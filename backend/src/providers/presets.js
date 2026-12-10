@@ -72,7 +72,12 @@ export const PROVIDER_PRESETS = {
     params: {
       // Claude's temperature range is 0-1 (the app-wide slider goes to 2).
       // Its default is 1, so it's left out of the request until changed.
-      temperature: { max: 1, omitAtDefault: true },
+      temperature: {
+        max: 1,
+        omitAtDefault: true,
+        description:
+          "Higher = more random, lower = more deterministic. Some newer Claude models don't accept sampling controls (Temperature, Top P, Top K) — if one is rejected, they're dropped automatically for that model.",
+      },
       top_p: {
         description:
           "Nucleus sampling cutoff. Newer Claude models don't accept Temperature and Top P together — if both are changed from their defaults, Top P is ignored.",

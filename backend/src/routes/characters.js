@@ -1,12 +1,12 @@
 import { Router } from "express";
 import multer from "multer";
-import fetch from "node-fetch";
 import fs from "fs";
 import path from "path";
 import { nanoid } from "nanoid";
 import { db } from "../db/db.js";
 import { toCardV2, fromCard, embedCardInPng, extractCardFromPng, isPng } from "../utils/pngCard.js";
 import { generatePlaceholderAvatar } from "../utils/placeholderAvatar.js";
+import { fetchRemote, looksLikeHtml, RemoteImportError, HTML_PAGE_MESSAGE } from "../utils/fetchRemote.js";
 import { normalizeBook, toPublic as lorebookToPublic } from "./lorebooks.js";
 
 export const router = Router();
@@ -113,6 +113,7 @@ router.delete("/:id", (req, res) => {
     fs.rm(path.join(AVATAR_DIR, row.avatar_path), { force: true }, () => {});
   }
   db.prepare("DELETE FROM characters WHERE id = ?").run(req.params.id);
+  db.prepare("DELETE FROM character_lorebooks WHERE character_id = ?").run(req.params.id);
   res.status(204).end();
 });
 
@@ -152,21 +153,34 @@ router.post("/import-png", upload.single("file"), (req, res) => {
 // with an embedded card (e.g. a chub.ai / janitorai-style direct link).
 router.post("/import-url", async (req, res) => {
   const { url } = req.body;
-  if (!url) return res.status(400).json({ error: "url is required" });
+  if (!url) return res.status(400).json({ error: "Paste a link to import from." });
   try {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Fetch failed: HTTP ${response.status}`);
-    const contentType = response.headers.get("content-type") || "";
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const { buffer, contentType } = await fetchRemote(url);
 
     let fields, avatarBuffer;
-    if (contentType.includes("png") || buffer.slice(0, 8).toString("hex") === "89504e470d0a1a0a") {
-      const cardRaw = extractCardFromPng(buffer);
-      if (!cardRaw) return res.status(400).json({ error: "No character data found embedded in this PNG." });
+    if (isPng(buffer)) {
+      let cardRaw;
+      try {
+        cardRaw = extractCardFromPng(buffer);
+      } catch {
+        throw new RemoteImportError("That image couldn't be read — it may be corrupted or not a real PNG.");
+      }
+      if (!cardRaw) throw new RemoteImportError("That PNG doesn't contain any embedded character card data.");
       fields = fromCard(cardRaw);
       avatarBuffer = buffer;
+    } else if (looksLikeHtml(buffer, contentType)) {
+      throw new RemoteImportError(HTML_PAGE_MESSAGE);
     } else {
-      const json = JSON.parse(buffer.toString("utf8"));
+      let json;
+      try {
+        json = JSON.parse(buffer.toString("utf8"));
+      } catch {
+        throw new RemoteImportError(
+          "That link isn't a PNG card or a JSON card file, so it couldn't be imported."
+        );
+      }
+      const named = json?.data?.name || json?.name;
+      if (!named) throw new RemoteImportError("That file doesn't look like a character card (no character name found).");
       fields = fromCard(json);
     }
 
@@ -180,7 +194,8 @@ router.post("/import-url", async (req, res) => {
     const importedLorebook = autoImportLorebook(id, fields.name, fields.characterBook);
     res.status(201).json({ ...toPublic(db.prepare("SELECT * FROM characters WHERE id = ?").get(id)), importedLorebook });
   } catch (err) {
-    res.status(500).json({ error: `Failed to import from URL: ${err.message}` });
+    if (err instanceof RemoteImportError) return res.status(400).json({ error: err.message });
+    res.status(500).json({ error: `Something went wrong importing that link: ${err.message}` });
   }
 });
 

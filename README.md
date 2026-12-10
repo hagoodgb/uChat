@@ -206,6 +206,19 @@ npm run import-data -- /path/to/old/backend/data             # do it
   same convention SillyTavern/TavernAI use, so cards are portable both ways.
 - This is a local, single-user tool by design — there's no auth layer, so
   don't expose the backend port to the open internet as-is.
+- "Import from URL" accepts any http(s) link that points directly at a card
+  (`.png` or `.json`) or lorebook (`.json`), from any site. Downloads time out
+  after 20 seconds and are capped at 50 MB; a link to a web page (rather than
+  the file itself) gets a message saying so.
+- Anthropic connections: Claude models that don't accept sampling controls
+  (Temperature / Top P / Top K) or assistant prefill (used by Continue) are
+  handled automatically — the app retries without the unsupported part.
+- The server refuses requests from other websites (no CORS, and any request
+  whose `Origin` doesn't match the address it was sent to is rejected) and
+  requests addressed to a public-looking domain name (a DNS-rebinding
+  guard). `localhost`, IP addresses and LAN-style names (`mypc`,
+  `mypc.local`, `*.lan`) all work as-is; if you reach the app through a
+  custom domain, list it in `ALLOWED_HOSTS` in `backend/.env`.
 - In single-server mode the app lives at port **8787**, not 5173 — update
   any bookmarks/shortcuts if you were previously using dev mode.
 - `frontend/dist/` (the build output) and `backend/data/` (the SQLite

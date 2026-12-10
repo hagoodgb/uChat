@@ -1,6 +1,5 @@
 import "dotenv/config";
 import express from "express";
-import cors from "cors";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
@@ -20,7 +19,62 @@ import "./db/db.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url)); // backend/src
 
 const app = express();
-app.use(cors());
+
+// There's no auth layer, so the browser's same-origin rules are the only
+// thing standing between this API and any web page the person happens to
+// have open. Two guards, both cheap:
+//  - Cross-site requests: the app is always served from this same origin
+//    (single-server mode, or Vite's dev proxy), so CORS is intentionally NOT
+//    enabled — and any request carrying an Origin header that doesn't match
+//    the Host it was sent to is refused, which also covers "simple" requests
+//    (e.g. multipart form posts) that CORS alone wouldn't stop.
+//  - DNS rebinding: a hostile site can point its own domain at this machine
+//    to make the browser think it's same-origin. So the Host must look like
+//    a local address — localhost, an IP, a single-word/.local/.lan style LAN
+//    name — or be listed in ALLOWED_HOSTS (comma-separated, in .env).
+const LOCAL_SUFFIXES = [".localhost", ".local", ".lan", ".home.arpa", ".internal", ".localdomain"];
+const extraHosts = (process.env.ALLOWED_HOSTS || "")
+  .split(",")
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+
+function hostnameOf(hostHeader) {
+  try {
+    return new URL(`http://${hostHeader}`).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedHostname(hostname) {
+  if (!hostname) return false;
+  if (extraHosts.includes(hostname)) return true;
+  if (hostname.startsWith("[") || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) return true; // IP literal
+  if (!hostname.includes(".")) return true; // localhost, or a bare LAN hostname
+  return LOCAL_SUFFIXES.some((s) => hostname.endsWith(s));
+}
+
+app.use((req, res, next) => {
+  const host = req.headers.host;
+  if (!isAllowedHostname(hostnameOf(host))) {
+    return res
+      .status(403)
+      .json({ error: `Host "${host}" isn't allowed. Add its hostname to ALLOWED_HOSTS in backend/.env.` });
+  }
+  const origin = req.headers.origin;
+  if (origin && origin !== "null") {
+    let originHost = null;
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      // malformed Origin — falls through to the rejection below
+    }
+    if (originHost !== host) return res.status(403).json({ error: "Cross-origin requests are not allowed." });
+  } else if (origin === "null") {
+    return res.status(403).json({ error: "Cross-origin requests are not allowed." });
+  }
+  next();
+});
 app.use(express.json({ limit: "10mb" }));
 app.use("/data/avatars", express.static(path.join(process.cwd(), "data", "avatars")));
 
