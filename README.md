@@ -15,7 +15,7 @@ persona, and run solo or group roleplay chats with per-character models.
 
 ## Setup
 
-Requires Node.js 18+. There are two ways to run this — pick based on what
+Requires Node.js 22 or newer (the SQLite driver, `better-sqlite3`, only supports current Node releases). There are two ways to run this — pick based on what
 you're doing.
 
 ### Recommended: single-server mode (use this for real usage, especially LAN)
