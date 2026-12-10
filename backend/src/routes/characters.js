@@ -26,7 +26,7 @@ function toPublic(row) {
   };
 }
 
-function saveCharacterRow(id, fields, avatarFilename) {
+export function saveCharacterRow(id, fields, avatarFilename) {
   const now = new Date().toISOString();
   const data = { ...fields };
   delete data.id;
@@ -47,7 +47,7 @@ function saveCharacterRow(id, fields, avatarFilename) {
 // `character_book` field in the V2 spec), create it as a real lorebook and
 // attach it to the newly imported character automatically — mirroring how
 // SillyTavern itself offers to bring a card's lorebook along with it.
-function autoImportLorebook(characterId, characterName, characterBook) {
+export function autoImportLorebook(characterId, characterName, characterBook) {
   if (!characterBook || !Array.isArray(characterBook.entries) || characterBook.entries.length === 0) return null;
   const book = normalizeBook(characterBook);
   const lorebookId = nanoid();
