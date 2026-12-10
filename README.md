@@ -163,6 +163,41 @@ proxy from the picture entirely, so this doesn't come up.
     images — position, size, and all — are remembered per chat, so
     switching chats shows only what you pinned there.
 
+## Updating to a new version
+
+Your data lives in `backend/data/` — the SQLite database (`studio.db`:
+characters, personas, lorebooks, chats, settings profiles, connections) and
+`avatars/` (the pictures). It's not part of the repo, so a fresh checkout
+starts empty. Copying only the `avatars/` files into a new install is **not**
+enough: the pictures show up in the folder, but the characters and personas
+they belong to are rows in the database, so the app won't see them.
+
+To carry everything over, run the import tool from the new install:
+
+```bash
+cd backend
+npm run import-data -- /path/to/old/backend/data --dry-run   # preview, changes nothing
+npm run import-data -- /path/to/old/backend/data             # do it
+```
+
+- It merges the old database's characters, personas, lorebooks, chats and
+  settings profiles into the current one and copies any avatar files that
+  are missing. Anything already present (matched by id) is left alone, so
+  it's safe to run more than once.
+- Add `--connections` to also bring over saved API connections. Their keys
+  are encrypted with the old install's `ENCRYPTION_KEY`, so copy that value
+  into the new `.env` first — connections whose keys can't be decrypted are
+  skipped and reported.
+- Run it with no path (`npm run import-data`) to re-scan the current
+  `data/avatars/` folder instead: any character image there with no
+  database entry is rebuilt if it has an embedded character card. Images
+  without one (persona pictures, characters made in the editor) can't be
+  rebuilt from the picture alone and are listed — bring those over using
+  the old data folder as above.
+- If the old install was running, stop it first (or copy `studio.db` along
+  with any `studio.db-wal` / `studio.db-shm` files beside it) so the latest
+  changes aren't left behind.
+
 ## Notes
 
 - API keys are AES-256-GCM encrypted in the SQLite database and only ever
