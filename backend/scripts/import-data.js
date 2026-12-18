@@ -3,6 +3,7 @@
 //   cd backend
 //   npm run import-data -- <path-to-old-data-folder> [--dry-run] [--connections]
 //   npm run import-data                         (no path: only re-scan this install's own avatars)
+//   (setup.js runs the no-path form for you, with --quiet)
 //
 // Why dropping files into data/avatars/ isn't enough: avatars are just the
 // pictures. Characters, personas, lorebooks and chats live as rows in
@@ -42,6 +43,7 @@ import { nanoid } from "nanoid";
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const withConnections = args.includes("--connections");
+const quiet = args.includes("--quiet"); // say nothing when there is nothing to report (used by setup.js)
 const oldDirArg = args.find((a) => !a.startsWith("--"));
 
 const AVATAR_DIR = path.join(process.cwd(), "data", "avatars");
@@ -148,8 +150,11 @@ function recoverOrphanAvatars() {
     }
     recovered.push(`${fields.name} (${f})`);
   }
-  log(`${dryRun ? "Would recover" : "Recovered"} ${recovered.length} character(s) from embedded cards in avatars/:`);
-  recovered.forEach((r) => log(`  + ${r}`));
+  if (quiet && !recovered.length && !unrecoverable.length) return;
+  if (recovered.length || !quiet) {
+    log(`${dryRun ? "Would recover" : "Recovered"} ${recovered.length} character(s) from embedded cards in avatars/:`);
+    recovered.forEach((r) => log(`  + ${r}`));
+  }
   if (unrecoverable.length) {
     log(`${unrecoverable.length} avatar file(s) have no database row and no embedded card, so can't be rebuilt:`);
     unrecoverable.forEach((f) => log(`  ? ${f}`));

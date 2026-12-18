@@ -18,6 +18,17 @@ persona, and run solo or group roleplay chats with per-character models.
 Requires Node.js 22 or newer (the SQLite driver, `better-sqlite3`, only supports current Node releases). There are two ways to run this — pick based on what
 you're doing.
 
+### Quick setup (one command, sets up single-server mode)
+
+```bash
+node setup.js            # install, build the frontend, create backend/.env with a fresh key
+node setup.js --start    # same, then start the server
+```
+
+It's safe to re-run (e.g. after pulling changes): it never replaces an existing
+`ENCRYPTION_KEY`, since your saved API keys are encrypted with it. The manual
+steps below do the same thing, one at a time.
+
 ### Recommended: single-server mode (use this for real usage, especially LAN)
 
 One process, one port, no dev proxy in the picture. This is what you want
@@ -172,7 +183,15 @@ starts empty. Copying only the `avatars/` files into a new install is **not**
 enough: the pictures show up in the folder, but the characters and personas
 they belong to are rows in the database, so the app won't see them.
 
-To carry everything over, run the import tool from the new install:
+**Normal update (same folder):** `git pull`, then `node setup.js` again. Your
+data stays where it is (`backend/data/` isn't part of the repo), and setup
+reinstalls dependencies, rebuilds the frontend, brings the database up to date,
+and re-checks `data/avatars/` for any character cards missing from the
+database (listing any avatars it can't rebuild).
+
+**Moving to a fresh checkout:** `node setup.js --import /path/to/old/backend/data`
+sets up the new install and merges the old data in one go. Or run the import
+tool on its own:
 
 ```bash
 cd backend
