@@ -70,6 +70,8 @@ export async function streamChat({ profile, apiKey, model, messages, settings, s
 
   let full = "";
   let buffer = "";
+  // Everything below besides `full` is only kept to explain an empty reply.
+  const diag = { chunks: 0, finishReason: null, nativeFinishReason: null, provider: null, upstreamModel: null, reasoningChars: 0 };
   for await (const chunk of res.body) {
     buffer += chunk.toString("utf8");
     const lines = buffer.split("\n");
@@ -79,17 +81,47 @@ export async function streamChat({ profile, apiKey, model, messages, settings, s
       if (!trimmed.startsWith("data:")) continue;
       const payload = trimmed.slice(5).trim();
       if (payload === "[DONE]") continue;
+      let json;
       try {
-        const json = JSON.parse(payload);
-        const delta = json?.choices?.[0]?.delta?.content;
-        if (delta) {
-          full += delta;
-          onToken?.(delta);
-        }
+        json = JSON.parse(payload);
       } catch {
-        // ignore malformed/partial SSE lines
+        continue; // ignore malformed/partial SSE lines
+      }
+      // Some gateways (OpenRouter) report a failure mid-stream as a normal
+      // data line carrying an `error` object, not as an HTTP error.
+      if (json?.error) {
+        throw new Error(`The provider reported an error mid-reply: ${json.error.message || JSON.stringify(json.error).slice(0, 300)}`);
+      }
+      diag.chunks++;
+      if (json.provider) diag.provider = json.provider;
+      if (json.model) diag.upstreamModel = json.model;
+      const choice = json?.choices?.[0];
+      if (choice?.finish_reason) diag.finishReason = choice.finish_reason;
+      if (choice?.native_finish_reason) diag.nativeFinishReason = choice.native_finish_reason;
+      const d = choice?.delta;
+      const reasoning = d?.reasoning ?? d?.reasoning_content;
+      if (typeof reasoning === "string") diag.reasoningChars += reasoning.length;
+      const delta = d?.content;
+      if (delta) {
+        full += delta;
+        onToken?.(delta);
       }
     }
+  }
+
+  if (!full.trim()) {
+    // The provider ended the stream without any reply text. Say what it did
+    // send, so it's clear whether this is the model, the provider, or us.
+    const bits = [
+      diag.provider && `provider ${diag.provider}`,
+      `finish reason "${diag.nativeFinishReason || diag.finishReason || "none"}"`,
+      full.length ? `only whitespace (${full.length} character${full.length === 1 ? "" : "s"})` : "no reply text",
+      diag.reasoningChars ? `${diag.reasoningChars} characters of hidden reasoning` : null,
+    ].filter(Boolean);
+    console.warn(
+      `[openai-compatible] empty reply from ${model}: ${bits.join(", ")}; chunks=${diag.chunks}; upstream model=${diag.upstreamModel}; stop sequences sent=${JSON.stringify(stopSequences || [])}`
+    );
+    throw new Error(`The model returned an empty reply (${bits.join(", ")}). Try Reroll.`);
   }
   return full;
 }
